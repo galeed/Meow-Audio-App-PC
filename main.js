@@ -1,9 +1,32 @@
-const { app, BrowserWindow } = require('electron');
-const path = require('path');
+const { app, BrowserWindow, globalShortcut, powerSaveBlocker, ipcMain } = require('electron');
 
-// Desactiva la aceleración por hardware para evitar el parpadeo en Arch Linux
-app.disableHardwareAcceleration();
+let blockerId = null;
 
+function registerMediaKeys(win) {
+  const send = (action) => () => win.webContents.send('media-key', action);
+
+  globalShortcut.register('MediaPlayPause', send('playpause'));
+  globalShortcut.register('MediaNextTrack', send('next'));
+  globalShortcut.register('MediaPreviousTrack', send('prev'));
+  globalShortcut.register('MediaStop', send('stop'));
+}
+
+// Evita que el sistema suspenda mientras hay reproducción
+ipcMain.on('playback:state', (_e, isPlaying) => {
+  if (isPlaying && blockerId === null) {
+    blockerId = powerSaveBlocker.start('prevent-app-suspension');
+  } else if (!isPlaying && blockerId !== null) {
+    powerSaveBlocker.stop(blockerId);
+    blockerId = null;
+  }
+});
+
+app.whenReady().then(() => {
+  const win = new BrowserWindow({ /* tus opciones actuales */ });
+  registerMediaKeys(win);
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
